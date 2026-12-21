@@ -367,6 +367,14 @@ export function SmartInputPanel({
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  /** 計測用: いまの入力で post_start を送ったか（投稿できたら戻す） */
+  const postStartSentRef = useRef(false);
+
+  function trackPostStart() {
+    if (postStartSentRef.current) return;
+    postStartSentRef.current = true;
+    sendGAEvent("event", "post_start");
+  }
 
   useEffect(() => {
     const scope = draftUserId;
@@ -444,6 +452,7 @@ export function SmartInputPanel({
         return;
       }
       sendGAEvent("event", "synapse_created");
+      postStartSentRef.current = false;
       setMessage("シナプスを繋ぎました！");
       const createdSourceUrl = sourceUrl.trim();
       clearSmartInputDraft(draftUserId);
@@ -463,7 +472,8 @@ export function SmartInputPanel({
   }
 
   return (
-    <form onSubmit={handleSubmitClick} className="space-y-2">
+    // onChange は中の入力欄すべての入力を受け取る（下書きの復元では呼ばれない）
+    <form onSubmit={handleSubmitClick} onChange={trackPostStart} className="space-y-2">
       {!user ? (
         <div className="flex items-center gap-2 border-l-2 border-l-[#0891B2] bg-[#0891B2]/7 px-3 py-1.5">
           <svg className="h-3 w-3 shrink-0 text-[#0891B2]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>

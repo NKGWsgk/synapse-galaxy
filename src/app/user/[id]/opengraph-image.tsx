@@ -75,8 +75,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
 
   const [font, hubCover, ...satCovers] = await Promise.all([
     loadJpFont(`${name}${suffix}${tagline}${brand}シナプス作品いいね0123456789${g.works.slice(0, 6).map((w) => clipText(w.title, 12)).join("")}`),
-    loadCoverDataUri(hub?.imageUrl ?? null),
-    ...sats.map((w) => loadCoverDataUri(w.imageUrl)),
+    loadCoverDataUri(hub?.imageUrl ?? null, HUB),
+    ...sats.map((w) => loadCoverDataUri(w.imageUrl, SAT)),
   ]);
   if (!font) return fallbackOgpResponse();
 

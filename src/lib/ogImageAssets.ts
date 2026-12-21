@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { OGP_BROWSER_UA } from "@/lib/ogp";
 
 /** OGP 画像生成用の共通処理（サーバー専用）。 */
@@ -19,8 +20,39 @@ export async function loadJpFont(text: string): Promise<ArrayBuffer | null> {
   }
 }
 
-/** 表紙画像を data URI にして渡す（失敗・非対応形式なら null → 文字だけのカードにする） */
-export async function loadCoverDataUri(url: string | null): Promise<string | null> {
+/** 表紙枠より、この倍率以上に横長の画像は「全体を見せる」入れ方にする */
+const WIDE_IMAGE_RATIO = 1.25;
+
+/**
+ * 画像を表紙枠ぴったりの JPEG にする。ImageResponse は webp / avif を描けないため、必ず変換する。
+ * 縦長はそのまま枠いっぱいに、横長（動画サービスのサムネなど）は左右を切らず、
+ * 同じ画像をぼかした背景の上に全体を置く。
+ */
+async function toCoverJpeg(input: Buffer, w: number, h: number): Promise<Buffer> {
+  // 中間形式は PNG に固定する（指定しないと入力と同じ形式で再圧縮され、avif は遅い）
+  const base = await sharp(input)
+    .rotate()
+    .flatten({ background: "#FFFFFF" })
+    .png({ compressionLevel: 1 })
+    .toBuffer({ resolveWithObject: true });
+  const isWide = base.info.width / base.info.height > (w / h) * WIDE_IMAGE_RATIO;
+  const source = () => sharp(base.data);
+
+  if (!isWide) {
+    return source().resize(w, h, { fit: "cover" }).jpeg({ quality: 86 }).toBuffer();
+  }
+  const [background, foreground] = await Promise.all([
+    source().resize(w, h, { fit: "cover" }).blur(14).modulate({ brightness: 0.55 }).toBuffer(),
+    source().resize(w, h, { fit: "inside" }).toBuffer(),
+  ]);
+  return sharp(background).composite([{ input: foreground, gravity: "center" }]).jpeg({ quality: 86 }).toBuffer();
+}
+
+/** 表紙画像を枠の大きさの data URI にして渡す（取得・変換に失敗したら null → 文字だけのカードにする） */
+export async function loadCoverDataUri(
+  url: string | null,
+  box: { w: number; h: number },
+): Promise<string | null> {
   if (!url) return null;
   try {
     const res = await fetch(url, {
@@ -29,10 +61,12 @@ export async function loadCoverDataUri(url: string | null): Promise<string | nul
     });
     if (!res.ok) return null;
     const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-    if (type !== "image/jpeg" && type !== "image/png") return null;
+    // SVG は変換対象にしない。形式の細かい判定は sharp に任せる
+    if (type === "image/svg+xml") return null;
     const buf = await res.arrayBuffer();
-    if (buf.byteLength < 512 || buf.byteLength > 3 * 1024 * 1024) return null;
-    return `data:${type};base64,${Buffer.from(buf).toString("base64")}`;
+    if (buf.byteLength < 512 || buf.byteLength > 8 * 1024 * 1024) return null;
+    const jpeg = await toCoverJpeg(Buffer.from(buf), box.w, box.h);
+    return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
   } catch {
     return null;
   }

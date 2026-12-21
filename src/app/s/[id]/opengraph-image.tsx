@@ -62,8 +62,8 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const bTitle = clip(d.target.title, 14);
   const [font, coverA, coverB] = await Promise.all([
     loadFont(`${title}${tagline}${brand}${aTitle}${bTitle}${clip(d.source.title, 20)}${clip(d.target.title, 20)}→`),
-    loadCover(d.source.imageUrl),
-    loadCover(d.target.imageUrl),
+    loadCover(d.source.imageUrl, { w: COVER_W, h: COVER_H }),
+    loadCover(d.target.imageUrl, { w: COVER_W, h: COVER_H }),
   ]);
   if (!font) return fallback();
 

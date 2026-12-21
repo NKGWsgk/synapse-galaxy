@@ -1,6 +1,7 @@
 "use client";
 
 import Script from "next/script";
+import { sendGAEvent } from "@next/third-parties/google";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createBrowserClient } from "@/lib/supabase/browser";
 import { generateGoogleAuthNonce } from "@/lib/googleAuthNonce";
@@ -98,6 +99,7 @@ export function GoogleSignInButton({
     try {
       const supabase = createBrowserClient();
       await signInWithGoogleIdToken(supabase, response.credential, nonceRef.current ?? undefined);
+      sendGAEvent("event", "login", { method: "Google" });
       onSuccess?.();
     } catch (err) {
       onError?.(err);
